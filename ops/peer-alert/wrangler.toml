@@ -1,0 +1,9 @@
+name = "usadl-peer-alert"
+main = "worker.mjs"
+compatibility_date = "2026-11-28"
+workers_dev = false
+routes = [{ pattern = "api.usautodartsleague.com/api/ops/secondary-heartbeat", zone_name = "usautodartsleague.com" }]
+
+[[services]]
+binding = "COORDINATOR"
+service = "usadl-direct-coordinator"

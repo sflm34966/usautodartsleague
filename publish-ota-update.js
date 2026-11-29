@@ -11,8 +11,7 @@ function copyDir(src,dst){fs.mkdirSync(dst,{recursive:true});for(const ent of fs
   const exportDir=path.join(root,'ota-dist');
   if(!fs.existsSync(appPath))fail('app.json was not found. Run this script from the app project root.');
   if(!fs.existsSync(path.join(exportDir,'metadata.json')))fail('ota-dist\\metadata.json was not found. Run the Expo export step first.');
-  const cfg=JSON.parse(fs.readFileSync(appPath,'utf8'));
-  const expo=cfg.expo||{};
+  const { exp: expo } = require('expo/config').getConfig(root);
   const runtime=typeof expo.runtimeVersion==='string'?expo.runtimeVersion:'';
   if(!runtime)fail('app.json does not contain a fixed expo.runtimeVersion.');
   let state;

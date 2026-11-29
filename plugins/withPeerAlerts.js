@@ -1,0 +1,56 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { withAndroidManifest, withDangerousMod, withMainApplication } = require("expo/config-plugins");
+
+const nativePackage = "com.usautodarts.league";
+const bootAction = "android.intent.action.BOOT_COMPLETED";
+
+module.exports = function withPeerAlerts(config) {
+  config = withAndroidManifest(config, mod => {
+    const manifest = mod.modResults.manifest;
+    const app = manifest.application[0];
+    manifest["uses-permission"] ??= [];
+    for (const permission of ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE",
+      "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "VIBRATE"]) {
+      const name = "android.permission." + permission;
+      if (!manifest["uses-permission"].some(item => item.$["android:name"] === name)) {
+        manifest["uses-permission"].push({ $: { "android:name": name } });
+      }
+    }
+    app.service ??= [];
+    const service = nativePackage + ".PeerAlertService";
+    if (!app.service.some(item => item.$["android:name"] === service)) {
+      app.service.push({
+        $: { "android:name": service, "android:exported": "false", "android:foregroundServiceType": "specialUse" },
+        property: [{ $: { "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+          "android:value": "User-enabled monitoring of secondary league server outages" } }],
+      });
+    }
+    app.receiver ??= [];
+    const receiver = nativePackage + ".PeerAlertBootReceiver";
+    if (!app.receiver.some(item => item.$["android:name"] === receiver)) {
+      app.receiver.push({
+        $: { "android:name": receiver, "android:exported": "false" },
+        "intent-filter": [{ action: [{ $: { "android:name": bootAction } }] }],
+      });
+    }
+    return mod;
+  });
+  config = withMainApplication(config, mod => {
+    const anchor = "PackageList(this).packages.apply {";
+    const registration = "add(PeerAlertPackage())";
+    if (!mod.modResults.contents.includes(registration)) {
+      if (!mod.modResults.contents.includes(anchor)) throw new Error("Cannot register the peer alert Android package.");
+      mod.modResults.contents = mod.modResults.contents.replace(anchor, anchor + "\n              " + registration);
+    }
+    return mod;
+  });
+  return withDangerousMod(config, ["android", async mod => {
+    const target = path.join(mod.modRequest.platformProjectRoot, "app/src/main/java", ...nativePackage.split("."));
+    await fs.mkdir(target, { recursive: true });
+    for (const file of ["PeerAlertService.kt", "PeerAlertBootReceiver.kt", "PeerAlertPackage.kt"]) {
+      await fs.copyFile(path.join(__dirname, "peer-alert", file), path.join(target, file));
+    }
+    return mod;
+  }]);
+};

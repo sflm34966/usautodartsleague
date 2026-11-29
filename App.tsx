@@ -3,12 +3,13 @@ import * as SecureStore from "expo-secure-store";
 import * as ImagePicker from "expo-image-picker";
 import * as Updates from "expo-updates";
 import appConfig from "./app.json";
+import PeerAlertSettings, { peerAlerts } from "./PeerAlertSettings";
 import{SafeAreaView,View,Text as RNText,StyleSheet,Pressable,ScrollView as RNScrollView,Animated,ImageBackground,TextInput,Image,Alert,BackHandler,Platform,Modal,AppState}from"react-native";
 
 
 const API_BASE_URL=Platform.OS==="web"?String((globalThis as any)?.location?.origin||"https://api.usautodartsleague.com"):"https://api.usautodartsleague.com";
-const APP_VERSION=String((appConfig as any)?.expo?.version||"0.0.0");
-const APP_VERSION_CODE=String((appConfig as any)?.expo?.android?.versionCode||"");
+const APP_VERSION=String(peerAlerts?.version||(appConfig as any)?.expo?.version||"0.0.0");
+const APP_VERSION_CODE=String(peerAlerts?.versionCode||(appConfig as any)?.expo?.android?.versionCode||"");
 const storage={
   async getItemAsync(key:string){
     if(Platform.OS==="web"){if(key==="league_password")return null;try{return (globalThis as any)?.localStorage?.getItem(key)??null}catch{return null}}
@@ -1156,6 +1157,7 @@ body=<ScrollView showsVerticalScrollIndicator={false}>
 </ScrollView>;}
 else if(tab==="Settings")body=<ScrollView showsVerticalScrollIndicator={false}>
 <Text style={s.title}>Settings</Text>
+{serverRole==="manager" && peerAlerts ? <PeerAlertSettings /> : null}
 <Pressable style={s.settingsRow} onPress={()=>setTab("ProfileSetup")}><View><Text style={s.settingsTitle}>Profile Setup</Text><Text style={s.settingsSub}>Player name, profile and account preferences</Text></View><Text style={s.settingsArrow}>›</Text></Pressable>
 <Pressable style={s.settingsRow} onPress={()=>setTab("FontSize")}><View><Text style={s.settingsTitle}>GUI Font Size</Text><Text style={s.settingsSub}>Adjust text size throughout the app</Text></View><Text style={s.settingsArrow}>›</Text></Pressable>
 <Pressable style={s.settingsRow} onPress={()=>setTab("Security")}><View><Text style={s.settingsTitle}>Security</Text><Text style={s.settingsSub}>Change password and manage account security</Text></View><Text style={s.settingsArrow}>›</Text></Pressable>

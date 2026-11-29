@@ -1,11 +1,12 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if /i "%~1"=="manager" set "USADL_BUILD_VARIANT=manager"
 
 echo.
 echo US AutoDarts League - Publish Small OTA Update
 echo ================================================
-echo This is ONLY for JavaScript/UI/API-handling fixes compatible with APK runtime 0.7.25.
+echo Publish for the player runtime by default. Pass manager for the Manager APK runtime.
 echo Native Android, Expo SDK, permissions, or native-library changes require a new APK.
 echo.
 
