@@ -25,7 +25,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - run: npm ci
+      - run: npm ci --package-lock=true
       - run: npx expo prebuild --platform android --clean --no-install
       - name: Leave release signing to the league
         run: |
