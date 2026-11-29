@@ -12,7 +12,7 @@ module.exports = function withPeerAlerts(config) {
     const app = manifest.application[0];
     manifest["uses-permission"] ??= [];
     for (const permission of ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE",
-      "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "VIBRATE"]) {
+      "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "VIBRATE", "SYSTEM_ALERT_WINDOW", "USE_FULL_SCREEN_INTENT"]) {
       const name = "android.permission." + permission;
       if (!manifest["uses-permission"].some(item => item.$["android:name"] === name)) {
         manifest["uses-permission"].push({ $: { "android:name": name } });
@@ -25,6 +25,21 @@ module.exports = function withPeerAlerts(config) {
         $: { "android:name": service, "android:exported": "false", "android:foregroundServiceType": "specialUse" },
         property: [{ $: { "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
           "android:value": "User-enabled monitoring of secondary league server outages" } }],
+      });
+    }
+    app.activity ??= [];
+    const alertActivity = nativePackage + ".PeerAlertActivity";
+    if (!app.activity.some(item => item.$["android:name"] === alertActivity)) {
+      app.activity.push({
+        $: {
+          "android:name": alertActivity,
+          "android:exported": "false",
+          "android:excludeFromRecents": "true",
+          "android:noHistory": "true",
+          "android:showWhenLocked": "true",
+          "android:turnScreenOn": "true",
+          "android:screenOrientation": "portrait"
+        }
       });
     }
     app.receiver ??= [];
@@ -49,7 +64,7 @@ module.exports = function withPeerAlerts(config) {
   return withDangerousMod(config, ["android", async mod => {
     const target = path.join(mod.modRequest.platformProjectRoot, "app/src/main/java", ...nativePackage.split("."));
     await fs.mkdir(target, { recursive: true });
-    for (const file of ["PeerAlertService.kt", "PeerAlertBootReceiver.kt", "PeerAlertPackage.kt"]) {
+    for (const file of ["PeerAlertService.kt", "PeerAlertBootReceiver.kt", "PeerAlertPackage.kt", "PeerAlertOverlay.kt", "PeerAlertActivity.kt"]) {
       const source = await fs.readFile(path.join(__dirname, "peer-alert", file), "utf8");
       await fs.writeFile(path.join(target, file), source.replace(/^package com\.usautodarts\.league\b/, "package " + nativePackage));
     }

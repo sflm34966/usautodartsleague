@@ -29,7 +29,7 @@ export default {
       if (typeof seen !== "number" || !Number.isFinite(seen) || seen <= 0 || seen > Date.now() + 5000) {
         return reply({ state: "unknown" }, 503);
       }
-      return reply({ state: Date.now() - seen >= 45000 ? "down" : "up" });
+      return reply({ state: Date.now() - seen >= 45000 ? "down" : "up", heartbeat_seen_at_ms: seen });
     } catch {
       return reply({ state: "unknown" }, 503);
     }
