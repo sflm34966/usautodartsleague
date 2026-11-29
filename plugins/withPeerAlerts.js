@@ -2,10 +2,11 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { withAndroidManifest, withDangerousMod, withMainApplication } = require("expo/config-plugins");
 
-const nativePackage = "com.usautodarts.league";
 const bootAction = "android.intent.action.BOOT_COMPLETED";
 
 module.exports = function withPeerAlerts(config) {
+  const nativePackage = config.android?.package;
+  if (!nativePackage) throw new Error("Android package is required for peer alerts.");
   config = withAndroidManifest(config, mod => {
     const manifest = mod.modResults.manifest;
     const app = manifest.application[0];
@@ -49,7 +50,8 @@ module.exports = function withPeerAlerts(config) {
     const target = path.join(mod.modRequest.platformProjectRoot, "app/src/main/java", ...nativePackage.split("."));
     await fs.mkdir(target, { recursive: true });
     for (const file of ["PeerAlertService.kt", "PeerAlertBootReceiver.kt", "PeerAlertPackage.kt"]) {
-      await fs.copyFile(path.join(__dirname, "peer-alert", file), path.join(target, file));
+      const source = await fs.readFile(path.join(__dirname, "peer-alert", file), "utf8");
+      await fs.writeFile(path.join(target, file), source.replace(/^package com\.usautodarts\.league\b/, "package " + nativePackage));
     }
     return mod;
   }]);

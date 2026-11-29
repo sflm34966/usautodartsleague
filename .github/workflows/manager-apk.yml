@@ -1,0 +1,52 @@
+name: Build Dart League Manager APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/phone-peer-alerts]
+
+permissions:
+  contents: read
+
+jobs:
+  manager-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      USADL_BUILD_VARIANT: manager
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: npx expo prebuild --platform android --clean --no-install
+      - name: Leave release signing to the league
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle")
+          text, count = re.subn(
+              r"(\n\s+release \{[^}]*?)^[ \t]+signingConfig signingConfigs\.debug[ \t]*\n",
+              r"\1", gradle.read_text(), count=1, flags=re.MULTILINE,
+          )
+          if count != 1:
+              raise SystemExit("Could not remove Expo's release debug signing")
+          gradle.write_text(text)
+          PY
+      - name: Build Manager APK
+        working-directory: android
+        run: ./gradlew --no-daemon app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usadl-manager-unsigned-apk
+          path: android/app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
