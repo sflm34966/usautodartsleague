@@ -1,0 +1,4 @@
+US AutoDarts League Manager v0.7.36
+
+- Accept the heartbeat endpoint's state-only response instead of raising a false monitor-unreachable alert.
+- Preserve the last observed heartbeat time for down-state alerts when the endpoint omits its timestamp.

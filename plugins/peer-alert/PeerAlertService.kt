@@ -120,18 +120,29 @@ class PeerAlertService : Service() {
 
     private fun checkHeartbeat() {
         val token = readToken(this) ?: return
-        val status = fetchStatus(token)
+        val response = fetchStatus(token)
         if (Thread.currentThread().isInterrupted || readToken(this) != token) return
 
-        if (status == null) {
+        if (response == null) {
             handleMonitorUnavailable()
             return
         }
         clearMonitorUnavailable()
 
         val prefs = preferences(this)
-        val previous = prefs.getString(KEY_LAST_STATE, null)
         val now = System.currentTimeMillis()
+        // Some deployed versions of the heartbeat endpoint return only { state }.
+        // Accept that valid response; preserve the last observed heartbeat on down,
+        // and use the current check time while the state is up.
+        val seenAt = response.heartbeatSeenAtMs.takeIf { it > 0 }
+            ?: if (response.state == "down") {
+                prefs.getLong(KEY_LAST_HEARTBEAT, 0).takeIf { it > 0 }
+                    ?: (now - DEFAULT_DOWN_HEARTBEAT_AGE_MILLIS)
+            } else {
+                now
+            }
+        val status = response.copy(heartbeatSeenAtMs = seenAt)
+        val previous = prefs.getString(KEY_LAST_STATE, null)
         val paused = prefs.getBoolean(KEY_PAUSED, false)
         val notificationAllowed = alertNotificationsAllowed()
 
@@ -363,6 +374,7 @@ class PeerAlertService : Service() {
         const val TEST_ALERT_ID = 7094
         private const val POLL_SECONDS = 30L
         private const val REPEAT_MILLIS = 60_000L
+        private const val DEFAULT_DOWN_HEARTBEAT_AGE_MILLIS = 45_000L
         private const val MONITOR_FAILURES_BEFORE_ALERT = 2
         private const val ACTION_REQUEST_CODE = 7093
         private const val FULL_SCREEN_REQUEST_CODE = 7094
@@ -447,7 +459,7 @@ class PeerAlertService : Service() {
                 val json = JSONObject(payload)
                 val state = json.optString("state")
                 val seen = json.optLong("heartbeat_seen_at_ms", 0)
-                if ((state == "up" || state == "down") && seen > 0) PeerStatus(state, seen) else null
+                if (state == "up" || state == "down") PeerStatus(state, seen) else null
             } catch (error: IOException) {
                 null
             } catch (error: org.json.JSONException) {
