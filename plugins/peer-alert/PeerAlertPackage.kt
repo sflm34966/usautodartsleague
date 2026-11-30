@@ -119,67 +119,6 @@ class PeerAlertModule(private val context: ReactApplicationContext) : ReactConte
     }
 
     @ReactMethod
-    fun isPaused(promise: Promise) = promise.resolve(
-        PeerAlertService.preferences(context).getBoolean("alerts_paused", false)
-    )
-
-    @ReactMethod
-    fun canDrawOverlays(promise: Promise) = promise.resolve(
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || Settings.canDrawOverlays(context)
-    )
-
-    @ReactMethod
-    fun canUseFullScreenIntent(promise: Promise) {
-        val allowed = Build.VERSION.SDK_INT < 34 || getNotificationManager().canUseFullScreenIntent()
-        promise.resolve(allowed)
-    }
-
-    @ReactMethod
-    fun requestOverlayAccess(promise: Promise) {
-        try {
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            promise.resolve(true)
-        } catch (error: Exception) {
-            promise.reject("overlay_settings", "Could not open Android's over-other-apps setting.")
-        }
-    }
-
-    @ReactMethod
-    fun requestFullScreenIntentAccess(promise: Promise) {
-        try {
-            if (Build.VERSION.SDK_INT >= 34 && !getNotificationManager().canUseFullScreenIntent()) {
-                val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-            }
-            promise.resolve(true)
-        } catch (error: Exception) {
-            promise.reject("full_screen_settings", "Could not open Android's full-screen notification setting.")
-        }
-    }
-
-    @ReactMethod
-    fun setPaused(paused: Boolean, promise: Promise) {
-        if (PeerAlertService.readToken(context) == null) {
-            promise.reject("not_enabled", "Set up server monitoring first.")
-            return
-        }
-        PeerAlertService.preferences(context).edit().putBoolean("alerts_paused", paused).apply()
-        try {
-            context.startService(
-                Intent(context, PeerAlertService::class.java).setAction(
-                    if (paused) PeerAlertService.ACTION_PAUSE else PeerAlertService.ACTION_RESUME
-                )
-            )
-            promise.resolve(paused)
-        } catch (error: Exception) {
-            promise.reject("pause_failed", "Could not update the phone alert setting.")
-        }
-    }
-
-    @ReactMethod
     fun enable(token: String, promise: Promise) {
         if (!token.matches(Regex("[A-Za-z0-9_-]{32,128}"))) {
             promise.reject("token", "Enter the server alert code.")
