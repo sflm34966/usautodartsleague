@@ -44,12 +44,13 @@ module.exports = function withPeerAlerts(config) {
     }
     app.receiver ??= [];
     const receiver = nativePackage + ".PeerAlertBootReceiver";
-    if (!app.receiver.some(item => item.$["android:name"] === receiver)) {
-      app.receiver.push({
-        $: { "android:name": receiver, "android:exported": "false" },
-        "intent-filter": [{ action: [{ $: { "android:name": bootAction } }] }],
-      });
+    let bootReceiver = app.receiver.find(item => item.$["android:name"] === receiver);
+    if (!bootReceiver) {
+      bootReceiver = { $: { "android:name": receiver, "android:exported": "false" } };
+      app.receiver.push(bootReceiver);
     }
+    bootReceiver["intent-filter"] = [{ action: [{ $: { "android:name": bootAction } },
+      { $: { "android:name": "android.intent.action.MY_PACKAGE_REPLACED" } }] }];
     return mod;
   });
   config = withMainApplication(config, mod => {

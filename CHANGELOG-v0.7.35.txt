@@ -1,0 +1,6 @@
+US AutoDarts League Manager v0.7.35
+
+- Added a visible test notification so phone delivery can be checked without disconnecting a server.
+- The Settings panel now reports whether the Android Server alerts notification category is allowed.
+- Repeated alert-server failures now produce a separate "SERVER MONITOR UNREACHABLE" notification after two failed checks, with minute-by-minute updates until status checks recover.
+- A recovered monitor connection produces a recovery notification. Secondary-down alerts remain separate and continue to use the heartbeat status.

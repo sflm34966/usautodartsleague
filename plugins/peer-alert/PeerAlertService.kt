@@ -45,6 +45,7 @@ class PeerAlertService : Service() {
             ACTION_DISMISS -> {
                 PeerAlertOverlay.dismiss(this)
                 NotificationManagerCompat.from(this).cancel(ALERT_ID)
+                NotificationManagerCompat.from(this).cancel(MONITOR_ERROR_ID)
             }
         }
 
@@ -107,6 +108,7 @@ class PeerAlertService : Service() {
         preferences(this).edit().putBoolean(KEY_PAUSED, true).apply()
         PeerAlertOverlay.dismiss(this)
         NotificationManagerCompat.from(this).cancel(ALERT_ID)
+        NotificationManagerCompat.from(this).cancel(MONITOR_ERROR_ID)
         updateMonitorNotification()
     }
 
@@ -118,14 +120,20 @@ class PeerAlertService : Service() {
 
     private fun checkHeartbeat() {
         val token = readToken(this) ?: return
-        val status = fetchStatus(token) ?: return
+        val status = fetchStatus(token)
         if (Thread.currentThread().isInterrupted || readToken(this) != token) return
+
+        if (status == null) {
+            handleMonitorUnavailable()
+            return
+        }
+        clearMonitorUnavailable()
 
         val prefs = preferences(this)
         val previous = prefs.getString(KEY_LAST_STATE, null)
         val now = System.currentTimeMillis()
         val paused = prefs.getBoolean(KEY_PAUSED, false)
-        val notificationAllowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val notificationAllowed = alertNotificationsAllowed()
 
         if (status.state == "down") {
             val newOutage = previous != "down"
@@ -185,6 +193,52 @@ class PeerAlertService : Service() {
             showRecoveryNotification()
             prefs.edit().putBoolean(KEY_RECOVERY_PENDING, false).apply()
         }
+    }
+
+    private fun handleMonitorUnavailable() {
+        val prefs = preferences(this)
+        val now = System.currentTimeMillis()
+        val previousFailures = prefs.getInt(KEY_MONITOR_FAILURE_COUNT, 0)
+        val failureStartedAt = if (previousFailures == 0) now else prefs.getLong(KEY_MONITOR_FAILURE_STARTED_AT, now)
+        val failures = previousFailures + 1
+        prefs.edit()
+            .putInt(KEY_MONITOR_FAILURE_COUNT, failures)
+            .putLong(KEY_MONITOR_FAILURE_STARTED_AT, failureStartedAt)
+            .apply()
+
+        if (failures < MONITOR_FAILURES_BEFORE_ALERT || prefs.getBoolean(KEY_PAUSED, false) || !alertNotificationsAllowed()) return
+
+        val alreadyAlerted = prefs.getBoolean(KEY_MONITOR_UNAVAILABLE_ALERTED, false)
+        val lastAlertAt = prefs.getLong(KEY_MONITOR_FAILURE_LAST_ALERT_AT, 0)
+        if (!alreadyAlerted || now - lastAlertAt >= REPEAT_MILLIS) {
+            showMonitorUnavailableNotification(failureStartedAt)
+            prefs.edit()
+                .putBoolean(KEY_MONITOR_UNAVAILABLE_ALERTED, true)
+                .putLong(KEY_MONITOR_FAILURE_LAST_ALERT_AT, now)
+                .apply()
+        }
+    }
+
+    private fun clearMonitorUnavailable() {
+        val prefs = preferences(this)
+        val hadAlerted = prefs.getBoolean(KEY_MONITOR_UNAVAILABLE_ALERTED, false)
+        val wasFailing = prefs.getInt(KEY_MONITOR_FAILURE_COUNT, 0) > 0
+        if (!wasFailing && !hadAlerted) return
+
+        prefs.edit()
+            .putInt(KEY_MONITOR_FAILURE_COUNT, 0)
+            .putLong(KEY_MONITOR_FAILURE_STARTED_AT, 0)
+            .putLong(KEY_MONITOR_FAILURE_LAST_ALERT_AT, 0)
+            .putBoolean(KEY_MONITOR_UNAVAILABLE_ALERTED, false)
+            .apply()
+        NotificationManagerCompat.from(this).cancel(MONITOR_ERROR_ID)
+        if (hadAlerted && !prefs.getBoolean(KEY_PAUSED, false) && alertNotificationsAllowed()) {
+            showMonitorRestoredNotification()
+        }
+    }
+
+    private fun alertNotificationsAllowed(): Boolean {
+        return canPostNotifications(this)
     }
 
     private fun showFirstOutageAlert(lastHeartbeatAt: Long) {
@@ -247,6 +301,31 @@ class PeerAlertService : Service() {
         )
     }
 
+    private fun showMonitorUnavailableNotification(failureStartedAt: Long) {
+        val duration = durationText(failureStartedAt)
+        getSystemService(NotificationManager::class.java).notify(
+            MONITOR_ERROR_ID,
+            alertNotification("SERVER MONITOR UNREACHABLE", "Can't confirm the secondary status. No response for $duration.")
+                .setOngoing(true)
+                .setOnlyAlertOnce(false)
+                .addAction(
+                    android.R.drawable.ic_media_pause,
+                    "Pause alerts",
+                    serviceAction(ACTION_PAUSE, ACTION_REQUEST_CODE + 2)
+                )
+                .build()
+        )
+    }
+
+    private fun showMonitorRestoredNotification() {
+        getSystemService(NotificationManager::class.java).notify(
+            MONITOR_ERROR_ID,
+            alertNotification("SERVER MONITOR RESTORED", "The app can confirm the secondary server status again.")
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
     private fun alertNotification(title: String, body: String): NotificationCompat.Builder {
         val contentIntent = PendingIntent.getActivity(
             this, FULL_SCREEN_REQUEST_CODE, Intent(this, PeerAlertActivity::class.java),
@@ -280,8 +359,11 @@ class PeerAlertService : Service() {
         private const val ALERT_CHANNEL = "usadl_peer_alerts"
         private const val MONITOR_ID = 7091
         const val ALERT_ID = 7092
+        const val MONITOR_ERROR_ID = 7093
+        const val TEST_ALERT_ID = 7094
         private const val POLL_SECONDS = 30L
         private const val REPEAT_MILLIS = 60_000L
+        private const val MONITOR_FAILURES_BEFORE_ALERT = 2
         private const val ACTION_REQUEST_CODE = 7093
         private const val FULL_SCREEN_REQUEST_CODE = 7094
         private const val KEY_LAST_STATE = "last_state"
@@ -291,9 +373,44 @@ class PeerAlertService : Service() {
         private const val KEY_PAUSED = "alerts_paused"
         private const val KEY_RECOVERY_PENDING = "recovery_notification_pending"
         private const val KEY_RESUME_IMMEDIATELY = "resume_alert_immediately"
+        private const val KEY_MONITOR_FAILURE_COUNT = "monitor_failure_count"
+        private const val KEY_MONITOR_FAILURE_STARTED_AT = "monitor_failure_started_at_ms"
+        private const val KEY_MONITOR_FAILURE_LAST_ALERT_AT = "monitor_failure_last_alert_at_ms"
+        private const val KEY_MONITOR_UNAVAILABLE_ALERTED = "monitor_unavailable_alerted"
 
         fun preferences(context: Context) = context.getSharedPreferences("usadl_peer_alert", MODE_PRIVATE)
         private fun tokenFile(context: Context) = AtomicFile(File(context.noBackupFilesDir, "usadl-peer-alert"))
+
+        fun canPostNotifications(context: Context): Boolean {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+            return context.getSystemService(NotificationManager::class.java)
+                .getNotificationChannel(ALERT_CHANNEL)?.importance?.let { it != NotificationManager.IMPORTANCE_NONE } ?: true
+        }
+
+        fun postTestNotification(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(ALERT_CHANNEL) == null) {
+                val channel = NotificationChannel(ALERT_CHANNEL, "Server alerts", NotificationManager.IMPORTANCE_HIGH)
+                channel.enableVibration(true)
+                channel.setSound(
+                    Settings.System.DEFAULT_NOTIFICATION_URI,
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                )
+                manager.createNotificationChannel(channel)
+            }
+            manager.notify(
+                TEST_ALERT_ID,
+                NotificationCompat.Builder(context, ALERT_CHANNEL)
+                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setContentTitle("TEST ALERT — DELIVERY WORKS")
+                    .setContentText("USADL Manager can post phone alerts.")
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .build()
+            )
+        }
 
         fun readToken(context: Context): String? = try {
             tokenFile(context).readFully().toString(Charsets.UTF_8).ifEmpty { null }

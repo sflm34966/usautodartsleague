@@ -7,7 +7,8 @@ import android.util.Log
 
 class PeerAlertBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED || PeerAlertService.readToken(context) == null) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (PeerAlertService.readToken(context) == null) return
         try {
             context.startForegroundService(Intent(context, PeerAlertService::class.java))
         } catch (error: IllegalStateException) {

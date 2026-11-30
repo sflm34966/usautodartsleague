@@ -10,7 +10,9 @@ type PeerAlerts = {
   disable(): Promise<boolean>;
   setPaused(paused: boolean): Promise<boolean>;
   canDrawOverlays(): Promise<boolean>;
+  canPostNotifications(): Promise<boolean>;
   canUseFullScreenIntent(): Promise<boolean>;
+  sendTestNotification(): Promise<boolean>;
   requestOverlayAccess(): Promise<boolean>;
   requestFullScreenIntentAccess(): Promise<boolean>;
 };
@@ -22,6 +24,7 @@ export default function PeerAlertSettings() {
   const [enabled, setEnabled] = useState<boolean>();
   const [paused, setPaused] = useState(false);
   const [overlayAllowed, setOverlayAllowed] = useState(false);
+  const [notificationsAllowed, setNotificationsAllowed] = useState(false);
   const [fullScreenAllowed, setFullScreenAllowed] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,12 +33,14 @@ export default function PeerAlertSettings() {
   const refresh = useCallback(async () => {
     if (!peerAlerts) return;
     try {
-      const [isEnabled, isPaused, canOverlay, canFullScreen] = await Promise.all([
-        peerAlerts.isEnabled(), peerAlerts.isPaused(), peerAlerts.canDrawOverlays(), peerAlerts.canUseFullScreenIntent(),
+      const [isEnabled, isPaused, canOverlay, canNotify, canFullScreen] = await Promise.all([
+        peerAlerts.isEnabled(), peerAlerts.isPaused(), peerAlerts.canDrawOverlays(),
+        peerAlerts.canPostNotifications(), peerAlerts.canUseFullScreenIntent(),
       ]);
       setEnabled(isEnabled);
       setPaused(isPaused);
       setOverlayAllowed(canOverlay);
+      setNotificationsAllowed(canNotify);
       setFullScreenAllowed(canFullScreen);
     } catch {
       setMessage("Could not read the server alert settings.");
@@ -81,6 +86,21 @@ export default function PeerAlertSettings() {
       setPaused(await peerAlerts.setPaused(!paused));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not change the alert setting.");
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+  }
+
+  async function sendTestNotification() {
+    if (!peerAlerts) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await peerAlerts.sendTestNotification();
+      setMessage("Test alert sent. Check your phone notifications.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not send the test alert.");
     } finally {
       setBusy(false);
       void refresh();
@@ -134,6 +154,14 @@ export default function PeerAlertSettings() {
       </Text>}
       {enabled && <Button title={overlayAllowed ? "Over-other-apps access is on" : "Allow full-screen alert over other apps"}
         onPress={() => openPermission("overlay")} disabled={busy || overlayAllowed} />}
+
+      {enabled && <Text style={{ color: notificationsAllowed ? "#91e6aa" : "#ff9c8a" }}>
+        {notificationsAllowed
+          ? "Phone alert notifications are allowed."
+          : "Android is blocking the Server alerts notification category. Turn it on in Android notification settings."}
+      </Text>}
+      {enabled && <Button title={busy ? "Sending…" : "Send test notification"}
+        onPress={sendTestNotification} disabled={busy} />}
 
       {enabled && <Text style={{ color: fullScreenAllowed ? "#91e6aa" : "#ffd2a3" }}>
         {fullScreenAllowed
